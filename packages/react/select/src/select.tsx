@@ -1092,12 +1092,23 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
 
                     if (!isModifierKey && event.key.length === 1) handleTypeaheadSearch(event.key);
 
-                    if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
+                    // Leave these keys to the browser when there is no viewport, as items are only
+                    // collected inside of one, or with a modifier (eg. Ctrl+PageDown switches tabs).
+                    const isPageKey =
+                      viewport && !isModifierKey && ['PageUp', 'PageDown'].includes(event.key);
+
+                    if (isPageKey || ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
                       const items = getItems().filter((item) => !item.disabled);
                       let candidateNodes = items.map((item) => item.ref.current!);
 
-                      if (['ArrowUp', 'End'].includes(event.key)) {
+                      if (['ArrowUp', 'PageUp', 'End'].includes(event.key)) {
                         candidateNodes = candidateNodes.slice().reverse();
+                      }
+                      if (isPageKey) {
+                        const currentElement = event.target as SelectItemElement;
+                        candidateNodes = candidateNodes.slice(
+                          findPageItemIndex(candidateNodes, currentElement, viewport),
+                        );
                       }
                       if (['ArrowUp', 'ArrowDown'].includes(event.key)) {
                         const currentElement = event.target as SelectItemElement;
@@ -2270,6 +2281,41 @@ function findNextItem<T extends { textValue: string }>(
     item.textValue.toLowerCase().startsWith(normalizedSearch.toLowerCase()),
   );
   return nextItem !== currentItem ? nextItem : undefined;
+}
+
+/**
+ * Returns the index of the item that a page key should move to. `items` are ordered in the
+ * direction of travel.
+ *
+ * We first move to the last item in view. If the current item is already there or beyond, we move
+ * by a page, to the last item that would fit in the viewport together with the current one.
+ */
+function findPageItemIndex(
+  items: SelectItemElement[],
+  currentItem: SelectItemElement,
+  viewport: SelectViewportElement,
+) {
+  const currentIndex = items.indexOf(currentItem);
+  const currentRect = currentItem.getBoundingClientRect();
+  const viewportRect = viewport.getBoundingClientRect();
+  let lastVisibleIndex = -1;
+  // Always advance by at least one item, even if it's taller than the viewport.
+  let nextPageIndex = Math.min(currentIndex + 1, items.length - 1);
+
+  items.forEach((item, index) => {
+    const itemRect = item.getBoundingClientRect();
+    // Rounding scroll positions can leave an item less than a pixel out of view.
+    if (itemRect.top > viewportRect.top - 1 && itemRect.bottom < viewportRect.bottom + 1) {
+      lastVisibleIndex = index;
+    }
+    const combinedHeight =
+      Math.max(itemRect.bottom, currentRect.bottom) - Math.min(itemRect.top, currentRect.top);
+    if (index > nextPageIndex && combinedHeight < viewportRect.height + 1) {
+      nextPageIndex = index;
+    }
+  });
+
+  return lastVisibleIndex > currentIndex ? lastVisibleIndex : nextPageIndex;
 }
 
 function getCSSZoom(element: HTMLElement): number {

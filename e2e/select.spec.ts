@@ -161,6 +161,166 @@ test.describe('Select', () => {
   });
 });
 
+test.describe('Select page navigation (#3632)', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 500 });
+  });
+
+  test('pages through popper content by what fits in the viewport', async ({ page }) => {
+    await visitStory(page, 'select--position');
+    const trigger = page.getByLabel(/choose an item/i).nth(1);
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.press('Enter');
+    const listbox = page.getByRole('listbox');
+    const option = (number: number) =>
+      listbox.getByRole('option', { name: `item ${number}`, exact: true });
+    await expect(option(25)).toBeFocused();
+    // Scroll buttons mount and unmount right after a scroll and resize the viewport, so we wait for
+    // them before the next key press.
+    await page.keyboard.press('Home');
+    await expect(option(1)).toBeFocused();
+    await expect(listbox.getByText('▲')).toHaveCount(0);
+
+    // The first press stops at the last item in view, and the next ones move by a page. The scroll
+    // up button mounts on the second press, which must not cut off the focused item.
+    await page.keyboard.press('PageDown');
+    await expect(option(6)).toBeFocused();
+    await page.keyboard.press('PageDown');
+    await expect(option(12)).toBeFocused();
+    await expect(listbox.getByText('▲')).toBeVisible();
+    await expect(option(12)).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('PageDown');
+    await expect(option(17)).toBeFocused();
+    await expect(option(17)).toBeInViewport({ ratio: 1 });
+
+    await page.keyboard.press('End');
+    await expect(option(50)).toBeFocused();
+    await expect(listbox.getByText('▼')).toHaveCount(0);
+    await page.keyboard.press('PageDown');
+    await expect(option(50)).toBeFocused();
+    await page.keyboard.press('PageUp');
+    await expect(option(45)).toBeFocused();
+    await page.keyboard.press('PageUp');
+    await expect(option(39)).toBeFocused();
+    await expect(option(39)).toBeInViewport({ ratio: 1 });
+
+    await page.keyboard.press('Home');
+    await expect(option(1)).toBeFocused();
+    await page.keyboard.press('PageUp');
+    await expect(option(1)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toContainText('item 25');
+  });
+
+  test('pages through item-aligned content while it expands', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await visitStory(page, 'select--position');
+    const trigger = page.getByLabel(/choose an item/i).first();
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.press('Enter');
+    const listbox = page.getByRole('listbox');
+    const viewport = listbox.locator('[data-radix-select-viewport]');
+    const option = (number: number) =>
+      listbox.getByRole('option', { name: `item ${number}`, exact: true });
+    await expect(option(25)).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(option(1)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(listbox).toHaveCount(0);
+
+    // With the first item selected, the content opens at half height and grows as it scrolls.
+    await trigger.press('Enter');
+    await expect(option(1)).toBeFocused();
+    const initialHeight = await viewport.evaluate((element) => element.clientHeight);
+    await page.keyboard.press('PageDown');
+    await expect(option(14)).toBeFocused();
+    await page.keyboard.press('PageDown');
+    await expect(option(27)).toBeFocused();
+    await expect
+      .poll(() => viewport.evaluate((element) => element.clientHeight))
+      .toBeGreaterThan(initialHeight);
+    await expect(option(27)).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('PageDown');
+    await expect(option(50)).toBeFocused();
+    await expect(listbox.getByText('▼')).toHaveCount(0);
+    await expect(option(50)).toBeInViewport({ ratio: 1 });
+
+    await page.keyboard.press('PageUp');
+    await expect(option(23)).toBeFocused();
+    await page.keyboard.press('PageUp');
+    await expect(option(1)).toBeFocused();
+    await expect(option(1)).toBeInViewport({ ratio: 1 });
+  });
+
+  test('measures items inside positioned groups', async ({ page }) => {
+    await visitStory(page, 'select--with-groups');
+    await page.addStyleTag({ content: '[role="group"] { position: relative; }' });
+    const trigger = page.getByLabel(/favourite food/i).nth(1);
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.press('Enter');
+    const listbox = page.getByRole('listbox');
+    await expect(listbox.getByRole('option', { name: 'Banana' })).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(listbox.getByRole('option', { name: 'Apple', exact: true })).toBeFocused();
+    await expect(listbox.getByText('▲')).toHaveCount(0);
+
+    await page.keyboard.press('PageDown');
+    await expect(listbox.getByRole('option', { name: 'Pineapple' })).toBeFocused();
+    await page.keyboard.press('PageDown');
+    await expect(listbox.getByRole('option', { name: 'Courgette' })).toBeFocused();
+    await expect(listbox.getByText('▲')).toBeVisible();
+    await page.keyboard.press('PageUp');
+    await expect(listbox.getByRole('option', { name: 'Aubergine' })).toBeFocused();
+  });
+
+  test('pages from the focused item after it is scrolled out of view', async ({ page }) => {
+    await visitStory(page, 'select--position');
+    const trigger = page.getByLabel(/choose an item/i).nth(1);
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.press('Enter');
+    const listbox = page.getByRole('listbox');
+    const viewport = listbox.locator('[data-radix-select-viewport]');
+    const option = (number: number) =>
+      listbox.getByRole('option', { name: `item ${number}`, exact: true });
+    await expect(option(25)).toBeFocused();
+
+    await viewport.evaluate((element) => element.scrollTo(0, 0));
+    await expect(listbox.getByText('▲')).toHaveCount(0);
+    await page.keyboard.press('PageDown');
+    await expect(option(31)).toBeFocused();
+    await expect(option(31)).toBeInViewport({ ratio: 1 });
+
+    await viewport.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+    await expect(listbox.getByText('▼')).toHaveCount(0);
+    await page.keyboard.press('PageUp');
+    await expect(option(25)).toBeFocused();
+    await expect(option(25)).toBeInViewport({ ratio: 1 });
+  });
+
+  test('keeps focus on the paged item when the list scrolls under a resting mouse', async ({
+    page,
+  }) => {
+    await visitStory(page, 'select--position');
+    const trigger = page.getByLabel(/choose an item/i).nth(1);
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.press('Enter');
+    const listbox = page.getByRole('listbox');
+    const option = (number: number) =>
+      listbox.getByRole('option', { name: `item ${number}`, exact: true });
+    await expect(option(25)).toBeFocused();
+    await option(23).hover();
+    await expect(option(23)).toBeFocused();
+
+    await page.keyboard.press('PageDown');
+    await expect(option(25)).toBeFocused();
+    await page.keyboard.press('PageDown');
+    await expect(option(30)).toBeFocused();
+    // Wait for the browser to update what is under the mouse after the scroll.
+    await expect.poll(() => option(28).evaluate((element) => element.matches(':hover'))).toBe(true);
+    await expect(option(30)).toBeFocused();
+  });
+});
+
 test.describe('Select extension overlay interactions', () => {
   test.beforeEach(async ({ page }) => {
     await visitStory(page, 'select--with-extension-overlay');

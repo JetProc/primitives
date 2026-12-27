@@ -336,6 +336,88 @@ describe('disabled item', () => {
   });
 });
 
+// https://github.com/radix-ui/primitives/issues/3632
+describe('page keys', () => {
+  afterEach(cleanup);
+
+  // There is no layout in jsdom, so every item counts as being in view. Paging by the size of the
+  // viewport is covered in `e2e/select.spec.ts`.
+  it('moves to the first and last enabled items when there is nothing to scroll', async () => {
+    const onValueChange = vi.fn();
+    render(
+      <Select.Root defaultOpen defaultValue="banana" onValueChange={onValueChange}>
+        <Select.Trigger aria-label="Choice">
+          <Select.Value placeholder={PLACEHOLDER_TEXT} />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content position="popper">
+            <Select.Viewport>
+              <Select.Item value="apple" disabled>
+                <Select.ItemText>Apple</Select.ItemText>
+              </Select.Item>
+              <Select.Item value="apricot">
+                <Select.ItemText>Apricot</Select.ItemText>
+              </Select.Item>
+              <Select.Item value="banana">
+                <Select.ItemText>Banana</Select.ItemText>
+              </Select.Item>
+              <Select.Item value="blueberry">
+                <Select.ItemText>Blueberry</Select.ItemText>
+              </Select.Item>
+              <Select.Item value="cherry" disabled>
+                <Select.ItemText>Cherry</Select.ItemText>
+              </Select.Item>
+            </Select.Viewport>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+    const apricot = screen.getByRole('option', { name: 'Apricot' });
+    const banana = screen.getByRole('option', { name: 'Banana' });
+    const blueberry = screen.getByRole('option', { name: 'Blueberry' });
+    await waitFor(() => expect(banana).toHaveFocus());
+
+    // With a modifier these are browser shortcuts, eg. switching tabs with Ctrl+PageDown.
+    expect(fireEvent.keyDown(banana, { key: 'PageDown', ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(banana, { key: 'PageDown', altKey: true })).toBe(true);
+    expect(fireEvent.keyDown(banana, { key: 'PageUp', metaKey: true })).toBe(true);
+    // Focus moves in a timeout, so give it a chance to run.
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(banana).toHaveFocus();
+
+    expect(fireEvent.keyDown(banana, { key: 'PageDown' })).toBe(false);
+    await waitFor(() => expect(blueberry).toHaveFocus());
+    expect(fireEvent.keyDown(blueberry, { key: 'PageUp' })).toBe(false);
+    await waitFor(() => expect(apricot).toHaveFocus());
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('leaves page scrolling to the browser without a viewport', async () => {
+    render(
+      <Select.Root defaultOpen>
+        <Select.Trigger aria-label="Choice">
+          <Select.Value placeholder={PLACEHOLDER_TEXT} />
+        </Select.Trigger>
+        <Select.Portal>
+          <Select.Content position="popper">
+            <Select.Item value="apple">
+              <Select.ItemText>Apple</Select.ItemText>
+            </Select.Item>
+            <Select.Item value="banana">
+              <Select.ItemText>Banana</Select.ItemText>
+            </Select.Item>
+          </Select.Content>
+        </Select.Portal>
+      </Select.Root>,
+    );
+    const apple = screen.getByRole('option', { name: 'Apple' });
+    await waitFor(() => expect(apple).toHaveFocus());
+
+    expect(fireEvent.keyDown(apple, { key: 'PageDown' })).toBe(true);
+    expect(fireEvent.keyDown(apple, { key: 'PageUp' })).toBe(true);
+  });
+});
+
 // Regression tests for https://github.com/radix-ui/primitives/issues/3232
 describe('keys from focusable descendants', () => {
   afterEach(cleanup);
