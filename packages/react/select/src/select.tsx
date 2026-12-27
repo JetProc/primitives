@@ -1094,8 +1094,14 @@ const SelectContentImpl = /* @__PURE__ */ React.forwardRef<
 
                     // Leave these keys to the browser when there is no viewport, as items are only
                     // collected inside of one, or with a modifier (eg. Ctrl+PageDown switches tabs).
+                    // The same goes for keys from other focusable descendants (eg. a `textarea`
+                    // inside a `Dialog` rendered within an item), which may scroll themselves.
                     const isPageKey =
-                      viewport && !isModifierKey && ['PageUp', 'PageDown'].includes(event.key);
+                      viewport &&
+                      !isModifierKey &&
+                      ['PageUp', 'PageDown'].includes(event.key) &&
+                      (event.target === event.currentTarget ||
+                        getItems().some((item) => item.ref.current === event.target));
 
                     if (isPageKey || ['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) {
                       const items = getItems().filter((item) => !item.disabled);

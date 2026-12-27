@@ -434,6 +434,9 @@ describe('keys from focusable descendants', () => {
               <Select.ItemText>Apple</Select.ItemText>
               {ReactDOM.createPortal(<input data-testid="input" defaultValue="" />, document.body)}
             </Select.Item>
+            <Select.Item value="banana">
+              <Select.ItemText>Banana</Select.ItemText>
+            </Select.Item>
           </Select.Viewport>
         </Select.Content>
       </Select.Portal>
@@ -448,6 +451,18 @@ describe('keys from focusable descendants', () => {
     fireEvent.keyDown(input, { key: ' ' });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('leaves page keys to a portaled focusable descendant', async () => {
+    render(<SelectWithPortaledInput />);
+    const input = await waitFor(() => screen.getByTestId('input'));
+    const apple = screen.getByRole('option', { name: 'Apple' });
+    await waitFor(() => expect(apple).toHaveFocus());
+    expect(fireEvent.keyDown(input, { key: 'PageUp' })).toBe(true);
+    expect(fireEvent.keyDown(input, { key: 'PageDown' })).toBe(true);
+    // Focus moves in a timeout, so give it a chance to run.
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(apple).toHaveFocus();
   });
 
   it('still selects the item via Enter when the item itself is focused', async () => {
